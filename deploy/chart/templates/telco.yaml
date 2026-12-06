@@ -3,7 +3,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Release.Name }}-telco
+  name: {{ .Release.Name }}-telco-diameter-sctp
   labels:
     {{- include "demo-apps.labels" $ctx | nindent 4 }}
 spec:
@@ -24,9 +24,9 @@ spec:
             {{- include "demo-apps.securityContext" . | nindent 12 }}
           env:
             - name: DIAMETER_ADDR
-              value: {{ .Release.Name }}-telco-server:3868
+              value: {{ .Release.Name }}-diameter-sctp-server:3868
             - name: SCTP_ECHO_ADDR
-              value: {{ .Release.Name }}-telco-server:3869
+              value: {{ .Release.Name }}-diameter-sctp-server:3869
           ports:
             - name: http
               containerPort: 8080
@@ -38,7 +38,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ .Release.Name }}-telco
+  name: {{ .Release.Name }}-telco-diameter-sctp
   labels:
     {{- include "demo-apps.labels" $ctx | nindent 4 }}
 spec:

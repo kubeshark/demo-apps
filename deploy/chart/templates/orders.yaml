@@ -3,7 +3,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Release.Name }}-orders
+  name: {{ .Release.Name }}-orders-postgres-kafka
   labels:
     {{- include "demo-apps.labels" $ctx | nindent 4 }}
 spec:
@@ -46,7 +46,7 @@ spec:
             - name: KAFKA_PIN_VERSIONS
               value: {{ .Values.flows.orders.kafkaPinned | quote }}
             - name: NOTIFIER_URL
-              value: http://{{ .Release.Name }}-notifier:8080
+              value: http://{{ .Release.Name }}-notifier-kafka-amqp:8080
           ports:
             - name: http
               containerPort: 8080
@@ -58,7 +58,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ .Release.Name }}-orders
+  name: {{ .Release.Name }}-orders-postgres-kafka
   labels:
     {{- include "demo-apps.labels" $ctx | nindent 4 }}
 spec:

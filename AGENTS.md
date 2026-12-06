@@ -47,22 +47,29 @@ change functional/corpus traffic, pacing, floors, transports or readiness.
 
 ## Services
 
-| Service | Port | Role |
-|---|---|---|
-| gateway | 8080 http | UI, `GET /api/flows`, `GET /api/flows/{name}` (adds what each marker covers, never its value), `POST /api/flows/{name}/run?variant=ok|slow|error`; first hop of every flow |
-| runner | 8081 http readiness | calls the gateway on each flow's interval; config from ConfigMap, reloaded every 5s; ready after every configured loop succeeds |
-| catalog | 8080 http | redis cache in front of mysql |
-| inventory | 9090 grpc | stock and reservations in mongodb |
-| orders | 8080 http | orders in postgresql, publishes each order to kafka |
-| notifier | 8080 http | kafka consumer group, relays to rabbitmq and consumes it back; `GET /notifications/recent` |
-| graphql | 8080 http | GraphQL API over JSON in front of postgresql |
-| live | 8080 http/ws | WebSocket session: subscribe, server pushes, ping, unsubscribe |
-| identity | 8080 http | ldap bind/search/modify, then radius access and accounting |
-| wallet | 8080 http | sign-in, profile, card and form payments, statement uploads; redis AUTH as its own ACL user on every sign-in |
-| telco | 8080 http | diameter client over tcp and sctp, sctp echo client |
-| telco-server | 3868 tcp+sctp diameter, 3869 sctp echo | diameter server and sctp echo, built here |
-| netprobe | 8080 http | dns against the demo zone, icmp echo (NET_RAW), https egress |
-| ledger | 8080 http | double-entry ledger in mssql (off by default) |
+| Service | Workload (`<release>-...`) | Port | Role |
+|---|---|---|---|
+| gateway | gateway | 8080 http | UI, `GET /api/flows`, `GET /api/flows/{name}` (adds what each marker covers, never its value), `POST /api/flows/{name}/run?variant=ok|slow|error`; first hop of every flow |
+| runner | runner | 8081 http readiness | calls the gateway on each flow's interval; config from ConfigMap, reloaded every 5s; ready after every configured loop succeeds |
+| catalog | catalog-redis-mysql | 8080 http | redis cache in front of mysql |
+| inventory | inventory-grpc-mongodb | 9090 grpc | stock and reservations in mongodb |
+| orders | orders-postgres-kafka | 8080 http | orders in postgresql, publishes each order to kafka |
+| notifier | notifier-kafka-amqp | 8080 http | kafka consumer group, relays to rabbitmq and consumes it back; `GET /notifications/recent` |
+| graphql | graphql-postgres | 8080 http | GraphQL API over JSON in front of postgresql |
+| live | live-websocket | 8080 http/ws | WebSocket session: subscribe, server pushes, ping, unsubscribe |
+| identity | identity-ldap-radius | 8080 http | ldap bind/search/modify, then radius access and accounting |
+| wallet | wallet-redis | 8080 http | sign-in, profile, card and form payments, statement uploads; redis AUTH as its own ACL user on every sign-in |
+| telco | telco-diameter-sctp | 8080 http | diameter client over tcp and sctp, sctp echo client |
+| telco-server | diameter-sctp-server | 3868 tcp+sctp diameter, 3869 sctp echo | diameter server and sctp echo, built here |
+| netprobe | netprobe-dns-icmp | 8080 http | dns against the demo zone, icmp echo (NET_RAW), https egress |
+| ledger | ledger-mssql | 8080 http | double-entry ledger in mssql (off by default) |
+
+Deployment and Service names carry the protocols a workload speaks other than plain http, so the
+names Kubeshark shows say which protocols to expect. Servers are named after their protocol
+(`redis`, `mysql`, `postgresql`, `mongodb`, `kafka`, `rabbitmq-amqp`, `openldap`, `freeradius`,
+`coredns`). Image names, container names, the `app.kubernetes.io/name` label, values keys and
+Secret names keep the short service name. A new workload follows the same rule, and its flow's
+`filters.go` names it the same way.
 
 A flow registers itself in `init()` (`flowrun.Register`) with the environment variable that carries
 the address of its first hop; `internal/flows/all` imports every flow, and the gateway constructs
@@ -73,15 +80,18 @@ error path, the rest are ok. With `gateway.externalURL` set, every second run go
 ## TLS and the non-Go clients
 
 With `tls.enabled` (default) the chart generates one CA and one server certificate (Secret
-`<release>-tls`, kept across upgrades via `lookup`; `tls.existingSecret` replaces it) covering the
-gateway (HTTPS 8443, Service port 443), inventory (gRPC over TLS 9443) and postgresql (`ssl=on`,
-plaintext still accepted so the Go flows stay visible without the tracer).
+`<release>-tls`; `tls.existingSecret` replaces it) covering the gateway (HTTPS 8443, Service port
+443), inventory (gRPC over TLS 9443) and postgresql (`ssl=on`, plaintext still accepted so the Go
+flows stay visible without the tracer). Upgrades keep the Secret via `lookup` while its
+`demo-apps.kubeshark.co/tls-hosts` annotation matches the certificate's host set; a changed host
+set (a renamed TLS workload, a new ingress host) reissues CA and certificate, and the same
+annotation on every pod that mounts them restarts those pods.
 
-| Client | Image | Calls | Built from |
-|---|---|---|---|
-| client-java | `<registry>/<prefix>/client-java` | catalog flow via HTTPS (JDK HttpClient), postgresql `verify-full` (pgjdbc) | `clients/java/Dockerfile` |
-| client-python | `<registry>/<prefix>/client-python` | orders flow via HTTPS (requests), postgresql `verify-full` (psycopg 3 on the system libpq) | `clients/python/Dockerfile` |
-| client-node | `<registry>/<prefix>/client-node` | graphql flow via HTTPS (node:https), inventory GetStock over TLS (@grpc/grpc-js) | `clients/node/Dockerfile` |
+| Client | Workload (`<release>-...`) | Image | Calls | Built from |
+|---|---|---|---|---|
+| java | client-java-https-postgres | `<registry>/<prefix>/client-java` | catalog flow via HTTPS (JDK HttpClient), postgresql `verify-full` (pgjdbc) | `clients/java/Dockerfile` |
+| python | client-python-https-postgres | `<registry>/<prefix>/client-python` | orders flow via HTTPS (requests), postgresql `verify-full` (psycopg 3 on the system libpq) | `clients/python/Dockerfile` |
+| node | client-node-https-grpc | `<registry>/<prefix>/client-node` | graphql flow via HTTPS (node:https), inventory GetStock over TLS (@grpc/grpc-js) | `clients/node/Dockerfile` |
 
 Each opens new connections every `clients.interval`, so handshakes recur. They read
 `clients/markers.tsv`, copied into each image; the Dockerfiles take the repository root as build

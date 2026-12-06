@@ -3,7 +3,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Release.Name }}-catalog
+  name: {{ .Release.Name }}-catalog-redis-mysql
   labels:
     {{- include "demo-apps.labels" $ctx | nindent 4 }}
 spec:
@@ -52,7 +52,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ .Release.Name }}-catalog
+  name: {{ .Release.Name }}-catalog-redis-mysql
   labels:
     {{- include "demo-apps.labels" $ctx | nindent 4 }}
 spec:

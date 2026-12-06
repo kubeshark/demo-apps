@@ -13,6 +13,7 @@ spec:
       {{- include "demo-apps.selector" $ctx | nindent 6 }}
   template:
     metadata:
+      {{- include "demo-apps.tlsPodAnnotations" . | nindent 6 }}
       labels:
         {{- include "demo-apps.labels" $ctx | nindent 8 }}
     spec:
@@ -30,43 +31,43 @@ spec:
               value: {{ .Release.Name }}
             {{- if .Values.flows.catalog.enabled }}
             - name: CATALOG_URL
-              value: http://{{ .Release.Name }}-catalog:8080
+              value: http://{{ .Release.Name }}-catalog-redis-mysql:8080
             {{- end }}
             {{- if .Values.flows.inventory.enabled }}
             - name: INVENTORY_ADDR
-              value: {{ .Release.Name }}-inventory:9090
+              value: {{ .Release.Name }}-inventory-grpc-mongodb:9090
             {{- end }}
             {{- if .Values.flows.orders.enabled }}
             - name: ORDERS_URL
-              value: http://{{ .Release.Name }}-orders:8080
+              value: http://{{ .Release.Name }}-orders-postgres-kafka:8080
             {{- end }}
             {{- if .Values.flows.graphql.enabled }}
             - name: GRAPHQL_URL
-              value: http://{{ .Release.Name }}-graphql:8080
+              value: http://{{ .Release.Name }}-graphql-postgres:8080
             {{- end }}
             {{- if .Values.flows.websocket.enabled }}
             - name: LIVE_URL
-              value: ws://{{ .Release.Name }}-live:8080
+              value: ws://{{ .Release.Name }}-live-websocket:8080
             {{- end }}
             {{- if .Values.flows.identity.enabled }}
             - name: IDENTITY_URL
-              value: http://{{ .Release.Name }}-identity:8080
+              value: http://{{ .Release.Name }}-identity-ldap-radius:8080
             {{- end }}
             {{- if .Values.flows.wallet.enabled }}
             - name: WALLET_URL
-              value: http://{{ .Release.Name }}-wallet:8080
+              value: http://{{ .Release.Name }}-wallet-redis:8080
             {{- end }}
             {{- if .Values.flows.telco.enabled }}
             - name: TELCO_URL
-              value: http://{{ .Release.Name }}-telco:8080
+              value: http://{{ .Release.Name }}-telco-diameter-sctp:8080
             {{- end }}
             {{- if .Values.flows.netprobe.enabled }}
             - name: NETPROBE_URL
-              value: http://{{ .Release.Name }}-netprobe:8080
+              value: http://{{ .Release.Name }}-netprobe-dns-icmp:8080
             {{- end }}
             {{- if .Values.flows.ledger.enabled }}
             - name: LEDGER_URL
-              value: http://{{ .Release.Name }}-ledger:8080
+              value: http://{{ .Release.Name }}-ledger-mssql:8080
             {{- end }}
             {{- if .Values.tls.enabled }}
             - name: TLS_CERT_FILE

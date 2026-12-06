@@ -28,6 +28,7 @@ spec:
       {{- include "demo-apps.selector" $ctx | nindent 6 }}
   template:
     metadata:
+      {{- include "demo-apps.tlsPodAnnotations" . | nindent 6 }}
       labels:
         {{- include "demo-apps.labels" $ctx | nindent 8 }}
     spec:

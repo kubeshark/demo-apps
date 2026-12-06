@@ -88,3 +88,29 @@ seccompProfile:
 {{- define "demo-apps.tlsSecret" -}}
 {{- .Values.tls.existingSecret | default (printf "%s-tls" .Release.Name) -}}
 {{- end }}
+
+{{/* DNS names the generated server certificate covers, as a JSON array. */}}
+{{- define "demo-apps.tlsHosts" -}}
+{{- $hosts := list -}}
+{{- range $svc := list "gateway" "inventory-grpc-mongodb" "postgresql" -}}
+  {{- $n := printf "%s-%s" $.Release.Name $svc -}}
+  {{- $hosts = concat $hosts (list $n (printf "%s.%s" $n $.Release.Namespace) (printf "%s.%s.svc" $n $.Release.Namespace) (printf "%s.%s.svc.cluster.local" $n $.Release.Namespace)) -}}
+{{- end -}}
+{{- with .Values.gateway.ingress.host }}{{ $hosts = append $hosts . }}{{ end -}}
+{{- toJson $hosts -}}
+{{- end }}
+
+{{- define "demo-apps.tlsHostsDigest" -}}
+{{- include "demo-apps.tlsHosts" . | sha256sum | trunc 16 -}}
+{{- end }}
+
+{{/*
+Pod annotations for every user of the generated certificate: a certificate reissued for a
+different host set comes with a new CA, so each server and client must restart with it.
+*/}}
+{{- define "demo-apps.tlsPodAnnotations" -}}
+{{- if and .Values.tls.enabled (not .Values.tls.existingSecret) -}}
+annotations:
+  demo-apps.kubeshark.co/tls-hosts: {{ include "demo-apps.tlsHostsDigest" . | quote }}
+{{- end -}}
+{{- end }}
