@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,8 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kubeshark/demo-apps/internal/flows/wallet"
 	"gopkg.in/yaml.v3"
+
+	"github.com/kubeshark/demo-apps/internal/flows/wallet"
 )
 
 func TestWalletCaptureFixture(t *testing.T) {
@@ -32,12 +34,20 @@ func TestWalletCaptureFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() {
+		if err := file.Close(); err != nil {
+			t.Errorf("close chart archive: %v", err)
+		}
+	}()
 	reader, err := gzip.NewReader(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
+	defer func() {
+		if err := reader.Close(); err != nil {
+			t.Errorf("close chart gzip reader: %v", err)
+		}
+	}()
 	assets := map[string][]byte{}
 	tr := tar.NewReader(reader)
 	for {
@@ -166,7 +176,7 @@ func testWalletCaptureDocuments(t *testing.T, rendered []byte) map[string]string
 	deployed := map[string]string{}
 	for {
 		var doc captureDocument
-		if err := decoder.Decode(&doc); err == io.EOF {
+		if err := decoder.Decode(&doc); errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
 			t.Fatal(err)
