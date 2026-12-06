@@ -36,7 +36,7 @@ const ca = readFileSync(caFile);
 const gateway = new URL(process.env.GATEWAY_URL ?? "https://demo-apps-gateway");
 const flow = process.env.FLOW ?? "graphql";
 const every = interval(process.env.INTERVAL ?? "15s");
-const inventoryAddr = process.env.INVENTORY_TLS_ADDR ?? "demo-apps-inventory:9443";
+const inventoryAddr = process.env.INVENTORY_TLS_ADDR ?? "demo-apps-inventory-grpc-mongodb:9443";
 
 const def = protoLoader.loadSync("/app/proto/inventory/v1/inventory.proto", { keepCase: false });
 const { InventoryService } = grpc.loadPackageDefinition(def).inventory.v1;

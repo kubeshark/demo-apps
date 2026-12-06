@@ -19,6 +19,11 @@ Open http://localhost:8080, press Run on a flow, and follow the hops in Kubeshar
 runs on its own interval (`flows.<name>.interval`), with a slow and an error variant on a fixed
 cadence (`runner.slowEvery`, `runner.errorEvery`).
 
+Workload names say which protocols to expect from them: `demo-apps-live-websocket` serves the
+WebSocket session, `demo-apps-identity-ldap-radius` binds to LDAP and authenticates over RADIUS,
+`demo-apps-postgresql` is the PostgreSQL server. The gateway's plain http to each service is left
+out of the names.
+
 Kubeshark needs `deploy/chart/files/contracts/kubeshark-values.yaml` to show every flow: it
 enables the `sctp` dissector and keeps dissection on when nobody is watching the UI.
 
@@ -78,7 +83,7 @@ clients, ingress and external egress. No workloads or Services render until a fl
 Enabled flows run every second with `runner.errorEvery=0` and `runner.slowEvery=0`.
 
 Use a disposable namespace per case and the fixed release name `demo-apps` so resource names
-remain `demo-apps-gateway`, `demo-apps-catalog`, etc. For local chart development:
+remain `demo-apps-gateway`, `demo-apps-catalog-redis-mysql`, etc. For local chart development:
 
 ```bash
 helm install demo-apps deploy/chart -n functional-catalog --create-namespace \

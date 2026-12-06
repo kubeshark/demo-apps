@@ -3,7 +3,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Release.Name }}-notifier
+  name: {{ .Release.Name }}-notifier-kafka-amqp
   labels:
     {{- include "demo-apps.labels" $ctx | nindent 4 }}
 spec:
@@ -35,7 +35,7 @@ spec:
             - name: KAFKA_PIN_VERSIONS
               value: {{ .Values.flows.orders.kafkaPinned | quote }}
             - name: RABBITMQ_ADDR
-              value: {{ .Release.Name }}-rabbitmq:5672
+              value: {{ .Release.Name }}-rabbitmq-amqp:5672
             - name: RABBITMQ_USER
               value: {{ .Values.servers.rabbitmq.user }}
             - name: RABBITMQ_PASSWORD
@@ -54,7 +54,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ .Release.Name }}-notifier
+  name: {{ .Release.Name }}-notifier-kafka-amqp
   labels:
     {{- include "demo-apps.labels" $ctx | nindent 4 }}
 spec:

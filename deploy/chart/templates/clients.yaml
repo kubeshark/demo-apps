@@ -2,11 +2,11 @@
 {{- $pg := include "demo-apps.need" (merge (dict "component" "postgresql") .) }}
 {{- $inv := include "demo-apps.need" (merge (dict "component" "inventory") .) }}
 {{- $pgSecret := include "demo-apps.secretName" (dict "root" . "name" "postgresql" "server" .Values.servers.postgresql) }}
-{{- /* lang, the flow it calls through the gateway, and the server it needs */}}
+{{- /* lang, the protocols it speaks, the flow it calls through the gateway, and the server it needs */}}
 {{- $clients := list
-  (dict "lang" "java" "flow" "catalog" "needs" $pg)
-  (dict "lang" "python" "flow" "orders" "needs" $pg)
-  (dict "lang" "node" "flow" "graphql" "needs" $inv) }}
+  (dict "lang" "java" "protocols" "https-postgres" "flow" "catalog" "needs" $pg)
+  (dict "lang" "python" "protocols" "https-postgres" "flow" "orders" "needs" $pg)
+  (dict "lang" "node" "protocols" "https-grpc" "flow" "graphql" "needs" $inv) }}
 {{- range $c := $clients }}
 {{- $cfg := index $.Values.clients $c.lang }}
 {{- if and $cfg.enabled $c.needs }}
@@ -15,7 +15,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ $.Release.Name }}-client-{{ $c.lang }}
+  name: {{ $.Release.Name }}-client-{{ $c.lang }}-{{ $c.protocols }}
   labels:
     {{- include "demo-apps.labels" $ctx | nindent 4 }}
 spec:
@@ -25,6 +25,7 @@ spec:
       {{- include "demo-apps.selector" $ctx | nindent 6 }}
   template:
     metadata:
+      {{- include "demo-apps.tlsPodAnnotations" $ | nindent 6 }}
       labels:
         {{- include "demo-apps.labels" $ctx | nindent 8 }}
     spec:
@@ -46,7 +47,7 @@ spec:
               value: /etc/demo-apps/tls/ca.crt
             {{- if eq $c.lang "node" }}
             - name: INVENTORY_TLS_ADDR
-              value: {{ $.Release.Name }}-inventory:9443
+              value: {{ $.Release.Name }}-inventory-grpc-mongodb:9443
             {{- else }}
             - name: POSTGRES_ADDR
               value: {{ $.Release.Name }}-postgresql:5432
