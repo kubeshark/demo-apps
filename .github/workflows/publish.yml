@@ -55,7 +55,7 @@ jobs:
             branch=${branch:-dev}
             if [[ "$branch" =~ ^[0-9]+$ ]]; then branch="branch-$branch"; fi
             echo "tag=$branch-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-            echo "chart-version=0.4.1-$branch.g${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "chart-version=0.4.2-$branch.g${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
       - name: Go images
         env:
@@ -115,7 +115,7 @@ jobs:
           branch=${branch%-}
           branch=${branch:-dev}
           if [[ "$branch" =~ ^[0-9]+$ ]]; then branch="branch-$branch"; fi
-          version="0.4.1-$branch.g${GITHUB_SHA::7}"
+          version="0.4.2-$branch.g${GITHUB_SHA::7}"
           helm package deploy/chart --version "$version" --app-version v0.3.0
           sha256sum "demo-apps-$version.tgz" > "demo-apps-$version.tgz.sha256"
           aws ecr-public get-login-password | helm registry login --username AWS --password-stdin public.ecr.aws
