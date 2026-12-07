@@ -205,6 +205,9 @@ read as a leak. The card payment body must stay under the 2048-byte inline body 
   freely; ApiVersions, Metadata and SASL entries then disappear from the capture.
 - Kafka SASL in `apache/kafka-native` needs 4.4.0 or newer.
 - HTTP/2 needs the client preface or an `h2c` upgrade; WebSocket enters only via an HTTP/1.1 upgrade.
+  A connection whose start was not captured (opened before capture of the pod began, or across a
+  worker restart) stays undissected for its lifetime, so inventory caps gRPC connection age at one
+  minute (`MaxConnectionAge`) and the gateway reconnects.
 - LDAP: no StartTLS; LDAPS relies on the tracer.
 - RADIUS accounting goes to 1813; only 1812 is decoded today, so accounting shows as udp.
 - Diameter over SCTP and the SCTP echo need SCTP through the CNI (Cilium: `enable-sctp: "true"`).
