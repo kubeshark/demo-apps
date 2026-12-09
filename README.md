@@ -309,14 +309,16 @@ The ten TLS profiles retain their original settings:
 | `openssl-ingress-nginx` | ingress-nginx 1.15.1 | `2s` |
 | `openssl-nginx-ingress-f5` | F5 NGINX Ingress Controller 5.4.2 | `2s` |
 | `boringssl-istio-gateway` | Envoy from Istio proxyv2 1.25.1 | `2s` |
-| `kfl-tls-capture` | Original mizutest OpenSSL Python client | Opaque image behavior |
+| `kfl-tls-capture` | mizutest OpenSSL Python image as client and server, in-cluster | Fixed: one multipart POST and one GET each second |
 
 For the nine TLS marker fixtures, supply a nonempty prefix consisting of ASCII letters, digits,
 underscores or hyphens (starting with a letter or digit), a positive integer `markerCount`, and a
 positive whole-second `interval`. Each batch repeats `<prefix>_seq1` through `<prefix>_seq<count>`;
 only the batch delay changes, not startup retries, request timeouts, clients or TLS hops.
 For `kfl-tls-capture`, set only the name and leave marker values and interval at their defaults.
-Its image, command and traffic behavior are not replaced by a marker generator.
+It needs no internet access: the client opens a new HTTPS connection for every request to an
+in-cluster server behind the `kfl-tls-server` Service, using a certificate the chart generates
+at install time and verifying it as the CA.
 
 Perfshark prepares manifests before generating an attempt-specific prefix. It can render the
 exact literal strings `${MARKER_PREFIX}` and `${EXPECTED_MARKERS}` as `markerPrefix` and
