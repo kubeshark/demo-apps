@@ -666,7 +666,9 @@ func testTLSServer(t *testing.T, docs []document) {
 		t.Fatal(err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	listener.Close()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, "python3", filepath.Join(dir, "server.py"))
 	cmd.Env = append(os.Environ(), fmt.Sprintf("PORT=%d", port), "TLS_CERT="+filepath.Join(dir, "tls.crt"), "TLS_KEY="+filepath.Join(dir, "tls.key"))
