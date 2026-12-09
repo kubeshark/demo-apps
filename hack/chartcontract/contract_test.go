@@ -5,9 +5,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -325,8 +329,9 @@ func TestPackagedWorkloadContract(t *testing.T) {
 						switch c.Name {
 						case "mizutest-kafka-py":
 							testKafkaWrapper(t, renderedScript(t, docs, "produce-ready.py"))
-						case "mizutest-outbound-tls-openssl":
-							testTLSWrapper(t, renderedScript(t, docs, "ready.py"))
+						case "mizutest-tls-openssl-client":
+							testTLSClient(t, renderedScript(t, docs, "client.py"))
+							testTLSServer(t, docs)
 						default:
 							testTrafficScript(t, script, c)
 						}
@@ -576,48 +581,130 @@ assert pathlib.Path(ready).exists() == (mode == 'success')
 	}
 }
 
-func testTLSWrapper(t *testing.T, wrapper []byte) {
+func testTLSClient(t *testing.T, client []byte) {
 	t.Helper()
 	for _, mode := range []string{"success", "http-error", "request-error"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			ready := filepath.Join(dir, "ready")
-			client := filepath.Join(dir, "example.py")
-			fixture := "import requests\nfor method, url in [('POST', 'https://example.test/users'), ('GET', 'https://example.test/users'), ('GET', 'https://example.test/posts')]:\n    try:\n        requests.request(method, url, headers={'x-test': 'safe'})\n    except RuntimeError:\n        pass\n"
-			if err := os.WriteFile(client, []byte(fixture), 0600); err != nil {
-				t.Fatal(err)
-			}
-			source := strings.ReplaceAll(string(wrapper), "/app/example.py", client)
-			source = strings.ReplaceAll(source, "/tmp/demo-apps-ready", ready)
-			path := filepath.Join(dir, "wrapper.py")
-			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			path := filepath.Join(dir, "client.py")
+			if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(client), "/tmp/demo-apps-ready", ready)), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(ready, nil, 0600); err != nil {
 				t.Fatal(err)
 			}
 			driver := `
-import pathlib, runpy, sys, types
-mode, wrapper, ready = sys.argv[1:]
+import os, pathlib, runpy, sys, time, types
+mode, client, ready = sys.argv[1:]
+os.environ.update(TARGET_URL='https://kfl-tls-server/public/v2/users', TLS_CA='/tls/tls.crt')
 calls = []
-def request(method, url, **kwargs):
-    assert kwargs == {'headers': {'x-test': 'safe'}}, kwargs
+class Stop(BaseException):
+    pass
+def request(method, url, data=None, headers=None, **kwargs):
+    assert url == 'https://kfl-tls-server/public/v2/users' and kwargs == {'verify': '/tls/tls.crt', 'timeout': 10}, (url, kwargs)
+    assert headers['x-powered-by'] == 'openssl'
     assert pathlib.Path(ready).exists() == (mode == 'success' and len(calls) > 0)
-    calls.append((method, url))
+    calls.append(method)
     if mode == 'request-error':
         raise RuntimeError('connection failed')
     return types.SimpleNamespace(status_code=201 if mode == 'success' else 503)
+def sleep(seconds):
+    assert seconds == 1
+    if len(calls) >= 4:
+        raise Stop()
 module = types.ModuleType('requests')
 module.request = request
 sys.modules['requests'] = module
-runpy.run_path(wrapper)
-assert calls == [('POST', 'https://example.test/users'), ('GET', 'https://example.test/users'), ('GET', 'https://example.test/posts')], calls
+time.sleep = sleep
+try:
+    runpy.run_path(client)
+except Stop:
+    pass
+assert calls == ['POST', 'GET', 'POST', 'GET'], calls
 assert pathlib.Path(ready).exists() == (mode == 'success')
 `
 			if out, err := exec.Command("python3", "-c", driver, mode, path, ready).CombinedOutput(); err != nil {
-				t.Fatalf("TLS wrapper %s: %v\n%s", mode, err, out)
+				t.Fatalf("TLS client %s: %v\n%s", mode, err, out)
 			}
 		})
+	}
+}
+
+// testTLSServer runs the rendered server with the rendered certificate and verifies it the way
+// the client does: against that certificate as the CA, for the Service name.
+func testTLSServer(t *testing.T, docs []document) {
+	t.Helper()
+	dir := t.TempDir()
+	var secret, script map[string]string
+	for _, doc := range docs {
+		switch {
+		case doc.Kind == "Secret" && doc.Metadata.Name == "kfl-tls-server":
+			secret = doc.Data
+		case doc.Data["server.py"] != "":
+			script = doc.Data
+		}
+	}
+	if secret == nil || script == nil {
+		t.Fatal("rendered fixture lacks the server Secret or script")
+	}
+	files := map[string][]byte{"server.py": []byte(script["server.py"])}
+	for _, key := range []string{"tls.crt", "tls.key"} {
+		decoded, err := base64.StdEncoding.DecodeString(secret[key])
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[key] = decoded
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	listener.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(ctx, "python3", filepath.Join(dir, "server.py"))
+	cmd.Env = append(os.Environ(), fmt.Sprintf("PORT=%d", port), "TLS_CERT="+filepath.Join(dir, "tls.crt"), "TLS_KEY="+filepath.Join(dir, "tls.key"))
+	var log bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &log, &log
+	if err := cmd.Start(); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cancel()
+		_ = cmd.Wait()
+		if t.Failed() {
+			t.Log(log.String())
+		}
+	})
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(files["tls.crt"]) {
+		t.Fatal("rendered certificate is not PEM")
+	}
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, ServerName: "kfl-tls-server"}}}
+	url := fmt.Sprintf("https://127.0.0.1:%d/public/v2/users", port)
+	var response *http.Response
+	eventually(t, func() bool {
+		response, err = client.Get(url)
+		return err == nil
+	})
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("GET status %d", response.StatusCode)
+	}
+	response, err = client.Post(url, "multipart/form-data; boundary=b", strings.NewReader("--b--"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("POST status %d", response.StatusCode)
 	}
 }
 
